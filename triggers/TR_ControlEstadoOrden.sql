@@ -9,6 +9,41 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+    -- Proteger los importes de ordenes finalizadas.
+    IF EXISTS (
+        SELECT 1
+        FROM inserted i
+        INNER JOIN deleted d ON d.idOrden = i.idOrden
+        WHERE d.idEstado IN (4, 5)
+          AND i.manoObra <> d.manoObra
+    )
+        THROW 51009, 'No se pueden modificar importes de ordenes finalizadas.', 1;
+
+    -- No reducir el total por debajo del importe cobrado.
+    IF EXISTS (
+        SELECT 1
+        FROM inserted i
+        INNER JOIN deleted d ON d.idOrden = i.idOrden
+        INNER JOIN dbo.VW_SaldoOrdenes v
+            ON v.idOrden = i.idOrden
+        WHERE i.manoObra <> d.manoObra
+          AND v.totalPagado > v.totalOrden
+    )
+        THROW 51009, 'El total no puede ser menor al importe cobrado.', 1;
+
+    -- No entregar una orden con saldo pendiente.
+    IF EXISTS (
+        SELECT 1
+        FROM inserted i
+        INNER JOIN deleted d ON d.idOrden = i.idOrden
+        INNER JOIN dbo.VW_SaldoOrdenes v
+            ON v.idOrden = i.idOrden
+        WHERE i.idEstado = 4
+          AND d.idEstado NOT IN (4, 5)
+          AND v.totalPagado <> v.totalOrden
+    )
+        THROW 51010, 'No se puede entregar una orden con saldo pendiente.', 1;
+
     IF NOT UPDATE(idEstado)
         RETURN;
 

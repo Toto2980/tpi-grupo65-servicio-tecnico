@@ -9,6 +9,17 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+    -- Bloquear las ordenes antes de validar sus importes.
+    DECLARE @ordenesBloqueadas BIGINT;
+
+    SELECT @ordenesBloqueadas = COUNT_BIG(*)
+    FROM dbo.OrdenesReparacion o WITH (UPDLOCK, HOLDLOCK)
+    INNER JOIN (
+        SELECT idOrden FROM inserted
+        UNION
+        SELECT idOrden FROM deleted
+    ) a ON a.idOrden = o.idOrden;
+
     -- No modificar detalles de ordenes finalizadas.
     IF EXISTS (
         SELECT 1
@@ -22,6 +33,19 @@ BEGIN
         WHERE o.idEstado IN (4, 5)
     )
         THROW 51002, 'No se pueden modificar detalles de ordenes entregadas o anuladas.', 1;
+
+    -- No reducir el total por debajo de lo ya cobrado.
+    IF EXISTS (
+        SELECT 1
+        FROM dbo.VW_SaldoOrdenes v
+        INNER JOIN (
+            SELECT idOrden FROM inserted
+            UNION
+            SELECT idOrden FROM deleted
+        ) a ON a.idOrden = v.idOrden
+        WHERE v.totalPagado > v.totalOrden
+    )
+        THROW 51009, 'El total no puede ser menor al importe cobrado.', 1;
 
     -- Calcular la diferencia de cantidades por repuesto.
     DECLARE @movimientos TABLE (

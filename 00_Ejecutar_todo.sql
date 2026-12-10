@@ -26,8 +26,10 @@
 
 :r procedimientos/SP_RegistrarOrden.sql
 :r procedimientos/SP_ReporteTecnico.sql
+:r procedimientos/SP_RegistrarPago.sql
 
 :r triggers/TR_DescontarStock.sql
 :r triggers/TR_AnularOrden.sql
 :r triggers/TR_HistorialEstado.sql
 :r triggers/TR_ControlEstadoOrden.sql
+:r triggers/TR_ControlPagos.sql
