@@ -1,4 +1,4 @@
-USE TPIGrupo65_ServicioTecnico;
+﻿USE TPIGrupo65_ServicioTecnico;
 GO
 
 -- TR_DescontarStock
@@ -125,7 +125,7 @@ GO
 -- TR_HistorialEstado
 
 -- Caso 8: cambio de estado.
--- Ingresado (1) -> Listo (3).
+-- Debe mostrar el estado inicial y el cambio de 1 a 3.
 BEGIN TRANSACTION;
 
 UPDATE dbo.OrdenesReparacion
@@ -141,7 +141,7 @@ ROLLBACK TRANSACTION;
 GO
 
 -- Caso 9: modificar el diagnostico.
--- No debe generar un cambio en el historial.
+-- Debe conservar solamente el registro inicial.
 BEGIN TRANSACTION;
 
 UPDATE dbo.OrdenesReparacion
@@ -156,7 +156,7 @@ ROLLBACK TRANSACTION;
 GO
 
 -- Caso 10: actualizar varias ordenes.
--- Se deben registrar dos cambios de estado.
+-- Dos registros iniciales y dos cambios nuevos.
 BEGIN TRANSACTION;
 
 UPDATE dbo.OrdenesReparacion
@@ -168,4 +168,109 @@ FROM dbo.HistorialEstados
 WHERE idOrden IN (7, 8);
 
 ROLLBACK TRANSACTION;
+GO
+
+-- Caso 11: historial inicial y cambios de estado.
+SET NOCOUNT ON;
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    IF (SELECT COUNT(*) FROM dbo.HistorialEstados) <> 26
+        THROW 51000, 'Cantidad incorrecta de historial inicial', 1;
+
+    IF EXISTS (
+        SELECT 1
+        FROM dbo.OrdenesReparacion o
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM dbo.HistorialEstados h
+            WHERE h.idOrden = o.idOrden
+              AND h.idEstadoAnterior IS NULL
+              AND h.idEstadoNuevo = 1
+              AND CONVERT(DATE, h.fechaCambio) = o.fechaIngreso
+        )
+    )
+        THROW 51000, 'Orden de ejemplo sin historial inicial', 1;
+
+    PRINT 'OK: 26 registros de historial';
+
+    DECLARE @nuevas TABLE (idOrden INT);
+
+    INSERT INTO dbo.OrdenesReparacion
+        (idEquipo, idTecnico, problema)
+    OUTPUT inserted.idOrden INTO @nuevas
+    VALUES
+        (1, 1, N'Prueba historial A'),
+        (2, 2, N'Prueba historial B');
+
+    IF EXISTS (
+        SELECT n.idOrden
+        FROM @nuevas n
+        LEFT JOIN dbo.HistorialEstados h
+            ON h.idOrden = n.idOrden
+           AND h.idEstadoAnterior IS NULL
+           AND h.idEstadoNuevo = 1
+        GROUP BY n.idOrden
+        HAVING COUNT(h.idHistorial) <> 1
+    )
+        THROW 51000, 'Fallo registro inicial multiple', 1;
+
+    PRINT 'OK: INSERT multiple registra ambos estados iniciales';
+
+    UPDATE dbo.OrdenesReparacion
+    SET diagnostico = N'Prueba'
+    WHERE idOrden IN (SELECT idOrden FROM @nuevas);
+
+    UPDATE dbo.OrdenesReparacion
+    SET idEstado = idEstado
+    WHERE idOrden IN (SELECT idOrden FROM @nuevas);
+
+    IF (
+        SELECT COUNT(*)
+        FROM dbo.HistorialEstados
+        WHERE idOrden IN (SELECT idOrden FROM @nuevas)
+    ) <> 2
+        THROW 51000, 'Se generaron registros innecesarios', 1;
+
+    PRINT 'OK: modificar otros campos o repetir estado no genera historial';
+
+    UPDATE dbo.OrdenesReparacion
+    SET idEstado = 3
+    WHERE idOrden IN (SELECT idOrden FROM @nuevas);
+
+    IF (
+        SELECT COUNT(*)
+        FROM dbo.HistorialEstados
+        WHERE idOrden IN (SELECT idOrden FROM @nuevas)
+          AND idEstadoAnterior = 1
+          AND idEstadoNuevo = 3
+    ) <> 2
+        THROW 51000, 'Fallo cambio de estado multiple', 1;
+
+    PRINT 'OK: cambio multiple de estado';
+
+    EXEC dbo.SP_RegistrarOrden 1, 1, N'Prueba historial SP';
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM dbo.OrdenesReparacion o
+        INNER JOIN dbo.HistorialEstados h
+            ON h.idOrden = o.idOrden
+        WHERE o.problema = N'Prueba historial SP'
+          AND h.idEstadoAnterior IS NULL
+          AND h.idEstadoNuevo = 1
+    )
+        THROW 51000, 'El procedimiento no genero historial inicial', 1;
+
+    PRINT 'OK: historial desde procedimiento almacenado';
+
+    ROLLBACK TRANSACTION;
+
+    PRINT 'TODAS LAS PRUEBAS DEL COMMIT 04 CORRECTAS';
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
 GO

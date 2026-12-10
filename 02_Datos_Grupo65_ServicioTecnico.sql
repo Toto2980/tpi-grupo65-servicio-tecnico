@@ -154,6 +154,15 @@ VALUES
 GO
 
 -- 8. HISTORIAL DE ESTADOS
+
+-- Registro inicial de cada orden.
+INSERT INTO dbo.HistorialEstados
+    (idOrden, idEstadoAnterior, idEstadoNuevo, fechaCambio)
+SELECT idOrden, NULL, 1, CONVERT(DATETIME, fechaIngreso)
+FROM dbo.OrdenesReparacion;
+GO
+
+-- Cambios posteriores de estado.
 INSERT INTO dbo.HistorialEstados
     (idOrden, idEstadoAnterior, idEstadoNuevo, fechaCambio)
 VALUES
