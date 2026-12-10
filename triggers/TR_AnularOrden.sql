@@ -7,44 +7,55 @@ INSTEAD OF DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
+    SET XACT_ABORT ON;
 
-    -- Ordenes con pagos: baja logica.
-    UPDATE o
-    SET o.idEstado = 5
-    FROM dbo.OrdenesReparacion o
-    INNER JOIN deleted d ON d.idOrden = o.idOrden
-    WHERE EXISTS (
-        SELECT 1 FROM dbo.Pagos p
-        WHERE p.idOrden = d.idOrden
+    DECLARE @ordenes TABLE (
+        idOrden INT PRIMARY KEY,
+        idEstado INT NOT NULL,
+        tienePagos BIT NOT NULL
+    );
+
+    INSERT INTO @ordenes
+    SELECT o.idOrden, o.idEstado,
+        CASE WHEN EXISTS (
+            SELECT 1 FROM dbo.Pagos p WITH (UPDLOCK, HOLDLOCK)
+            WHERE p.idOrden = o.idOrden
+        ) THEN 1 ELSE 0 END
+    FROM dbo.OrdenesReparacion o WITH (UPDLOCK, HOLDLOCK)
+    INNER JOIN deleted d ON d.idOrden = o.idOrden;
+
+    -- No eliminar ordenes entregadas.
+    IF EXISTS (
+        SELECT 1 FROM @ordenes WHERE idEstado = 4
     )
-    AND o.idEstado <> 5;
+        THROW 51004, 'No se pueden eliminar ordenes entregadas.', 1;
 
-    -- Ordenes sin pagos: eliminar los detalles.
-    -- TR_DescontarStock devuelve los repuestos automaticamente.
+    -- Baja logica de ordenes activas con pagos.
+    UPDATE o
+    SET idEstado = 5
+    FROM dbo.OrdenesReparacion o
+    INNER JOIN @ordenes a ON a.idOrden = o.idOrden
+    WHERE a.tienePagos = 1
+      AND a.idEstado NOT IN (4, 5);
+
+    -- Baja fisica de ordenes activas sin pagos.
+    -- El trigger de stock devuelve los repuestos.
     DELETE dr
     FROM dbo.DetalleReparacion dr
-    INNER JOIN deleted d ON d.idOrden = dr.idOrden
-    WHERE NOT EXISTS (
-        SELECT 1 FROM dbo.Pagos p
-        WHERE p.idOrden = d.idOrden
-    );
+    INNER JOIN @ordenes a ON a.idOrden = dr.idOrden
+    WHERE a.tienePagos = 0
+      AND a.idEstado NOT IN (4, 5);
 
-    -- Eliminar historial de ordenes sin pagos.
     DELETE h
     FROM dbo.HistorialEstados h
-    INNER JOIN deleted d ON d.idOrden = h.idOrden
-    WHERE NOT EXISTS (
-        SELECT 1 FROM dbo.Pagos p
-        WHERE p.idOrden = d.idOrden
-    );
+    INNER JOIN @ordenes a ON a.idOrden = h.idOrden
+    WHERE a.tienePagos = 0
+      AND a.idEstado NOT IN (4, 5);
 
-    -- Eliminar las ordenes sin pagos.
     DELETE o
     FROM dbo.OrdenesReparacion o
-    INNER JOIN deleted d ON d.idOrden = o.idOrden
-    WHERE NOT EXISTS (
-        SELECT 1 FROM dbo.Pagos p
-        WHERE p.idOrden = d.idOrden
-    );
+    INNER JOIN @ordenes a ON a.idOrden = o.idOrden
+    WHERE a.tienePagos = 0
+      AND a.idEstado NOT IN (4, 5);
 END
 GO

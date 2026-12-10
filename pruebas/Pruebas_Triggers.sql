@@ -69,31 +69,28 @@ GO
 
 -- TR_AnularOrden
 
--- Caso 5: orden con pagos.
--- La orden pasa a Anulado (5).
+-- Caso 5: orden activa con pagos.
+-- La orden 5 pasa a Anulado y devuelve stock.
 BEGIN TRANSACTION;
 
-DELETE FROM dbo.OrdenesReparacion
-WHERE idOrden = 1;
+DELETE FROM dbo.OrdenesReparacion WHERE idOrden = 5;
 
 SELECT idOrden, idEstado
-FROM dbo.OrdenesReparacion
-WHERE idOrden = 1;
+FROM dbo.OrdenesReparacion WHERE idOrden = 5;
+
+SELECT idRepuesto, stock
+FROM dbo.Repuestos WHERE idRepuesto = 8;
 
 SELECT idOrden, idEstadoAnterior, idEstadoNuevo
-FROM dbo.HistorialEstados
-WHERE idOrden = 1
-ORDER BY idHistorial;
+FROM dbo.HistorialEstados WHERE idOrden = 5;
 
 ROLLBACK TRANSACTION;
 GO
 
--- Caso 6: orden sin pagos.
--- Se elimina y el stock del repuesto 9 vuelve a 2.
+-- Caso 6: baja fisica de orden sin pagos.
 BEGIN TRANSACTION;
 
-DELETE FROM dbo.OrdenesReparacion
-WHERE idOrden = 6;
+DELETE FROM dbo.OrdenesReparacion WHERE idOrden = 6;
 
 SELECT COUNT(*) AS ordenesConId6
 FROM dbo.OrdenesReparacion WHERE idOrden = 6;
@@ -107,20 +104,16 @@ FROM dbo.Repuestos WHERE idRepuesto = 9;
 ROLLBACK TRANSACTION;
 GO
 
--- Caso 7: eliminar varias ordenes.
--- La orden 1 se anula y la 7 se elimina.
+-- Caso 7: baja logica y fisica en una sola sentencia.
 BEGIN TRANSACTION;
 
-DELETE FROM dbo.OrdenesReparacion
-WHERE idOrden IN (1, 7);
+DELETE FROM dbo.OrdenesReparacion WHERE idOrden IN (5, 7);
 
 SELECT idOrden, idEstado
-FROM dbo.OrdenesReparacion
-WHERE idOrden IN (1, 7);
+FROM dbo.OrdenesReparacion WHERE idOrden IN (5, 7);
 
 ROLLBACK TRANSACTION;
 GO
-
 
 -- TR_HistorialEstado
 

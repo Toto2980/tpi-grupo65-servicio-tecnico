@@ -1,4 +1,4 @@
-/*
+﻿/*
     UTN FRGP - Bases de Datos II
     TPI - Grupo 65 - Servicio Tecnico
     Archivo: 00_Ejecutar_todo.sql
@@ -30,3 +30,4 @@
 :r triggers/TR_DescontarStock.sql
 :r triggers/TR_AnularOrden.sql
 :r triggers/TR_HistorialEstado.sql
+:r triggers/TR_ControlEstadoOrden.sql
