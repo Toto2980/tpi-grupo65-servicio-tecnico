@@ -3,11 +3,21 @@ GO
 
 CREATE TRIGGER dbo.TR_ControlEstadoOrden
 ON dbo.OrdenesReparacion
-AFTER UPDATE
+AFTER INSERT, UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
+
+    -- Las nuevas ordenes deben comenzar en Ingresado.
+    IF EXISTS (
+        SELECT 1
+        FROM inserted i
+        LEFT JOIN deleted d ON d.idOrden = i.idOrden
+        WHERE d.idOrden IS NULL
+          AND i.idEstado <> 1
+    )
+        THROW 51012, 'Las nuevas ordenes deben comenzar en Ingresado.', 1;
 
     -- Proteger los importes de ordenes finalizadas.
     IF EXISTS (
