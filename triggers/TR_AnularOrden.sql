@@ -1,20 +1,4 @@
-/*
-    UTN FRGP - Bases de Datos II
-    TPI - Grupo 65 - Servicio Tecnico
-    Archivo: triggers/TR_AnularOrden.sql
-    Alcance: trigger TR_AnularOrden (INSTEAD OF DELETE en OrdenesReparacion)
-
-    Se ejecuta EN LUGAR DE un DELETE sobre las ordenes.
-    - Orden con pagos registrados: no se borra, pasa a estado 'Anulado' para
-      no perder el historial de pagos.
-    - Orden sin pagos: se borra de verdad. Antes se borran lo que depende de
-      ella (detalle e historial) y los repuestos usados vuelven al stock.
-
-    La tabla deleted tiene las ordenes que el DELETE queria borrar. Como el
-    trigger reemplaza al DELETE, si no hace nada la orden queda intacta.
-*/
-
-USE TPIGrupo65_ServicioTecnico;
+﻿USE TPIGrupo65_ServicioTecnico;
 GO
 
 CREATE TRIGGER dbo.TR_AnularOrden
@@ -23,44 +7,55 @@ INSTEAD OF DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
+    SET XACT_ABORT ON;
 
-    -- Ordenes con pagos: baja logica.
+    DECLARE @ordenes TABLE (
+        idOrden INT PRIMARY KEY,
+        idEstado INT NOT NULL,
+        tienePagos BIT NOT NULL
+    );
+
+    INSERT INTO @ordenes
+    SELECT o.idOrden, o.idEstado,
+        CASE WHEN EXISTS (
+            SELECT 1 FROM dbo.Pagos p WITH (UPDLOCK, HOLDLOCK)
+            WHERE p.idOrden = o.idOrden
+        ) THEN 1 ELSE 0 END
+    FROM dbo.OrdenesReparacion o WITH (UPDLOCK, HOLDLOCK)
+    INNER JOIN deleted d ON d.idOrden = o.idOrden;
+
+    -- No eliminar ordenes entregadas.
+    IF EXISTS (
+        SELECT 1 FROM @ordenes WHERE idEstado = 4
+    )
+        THROW 51004, 'No se pueden eliminar ordenes entregadas.', 1;
+
+    -- Baja logica de ordenes activas con pagos.
     UPDATE o
-    SET o.estado = 'Anulado'
+    SET idEstado = 5
     FROM dbo.OrdenesReparacion o
-        INNER JOIN deleted d ON d.idOrden = o.idOrden
-    WHERE EXISTS (SELECT 1 FROM dbo.Pagos p WHERE p.idOrden = d.idOrden)
-        AND o.estado <> 'Anulado';
+    INNER JOIN @ordenes a ON a.idOrden = o.idOrden
+    WHERE a.tienePagos = 1
+      AND a.idEstado NOT IN (4, 5);
 
-    -- Ordenes sin pagos: los repuestos usados vuelven al stock...
-    UPDATE r
-    SET r.stock = r.stock + u.cantidad
-    FROM dbo.Repuestos r
-        INNER JOIN
-            (
-                SELECT dr.idRepuesto, SUM(dr.cantidad) AS cantidad
-                FROM dbo.DetalleReparacion dr
-                    INNER JOIN deleted d ON d.idOrden = dr.idOrden
-                WHERE NOT EXISTS (SELECT 1 FROM dbo.Pagos p WHERE p.idOrden = d.idOrden)
-                GROUP BY dr.idRepuesto
-            ) u
-            ON u.idRepuesto = r.idRepuesto;
-
-    -- ... se borran el detalle y el historial (tienen FK hacia la orden) ...
+    -- Baja fisica de ordenes activas sin pagos.
+    -- El trigger de stock devuelve los repuestos.
     DELETE dr
     FROM dbo.DetalleReparacion dr
-        INNER JOIN deleted d ON d.idOrden = dr.idOrden
-    WHERE NOT EXISTS (SELECT 1 FROM dbo.Pagos p WHERE p.idOrden = d.idOrden);
+    INNER JOIN @ordenes a ON a.idOrden = dr.idOrden
+    WHERE a.tienePagos = 0
+      AND a.idEstado NOT IN (4, 5);
 
     DELETE h
     FROM dbo.HistorialEstados h
-        INNER JOIN deleted d ON d.idOrden = h.idOrden
-    WHERE NOT EXISTS (SELECT 1 FROM dbo.Pagos p WHERE p.idOrden = d.idOrden);
+    INNER JOIN @ordenes a ON a.idOrden = h.idOrden
+    WHERE a.tienePagos = 0
+      AND a.idEstado NOT IN (4, 5);
 
-    -- ... y por ultimo la orden.
     DELETE o
     FROM dbo.OrdenesReparacion o
-        INNER JOIN deleted d ON d.idOrden = o.idOrden
-    WHERE NOT EXISTS (SELECT 1 FROM dbo.Pagos p WHERE p.idOrden = d.idOrden);
+    INNER JOIN @ordenes a ON a.idOrden = o.idOrden
+    WHERE a.tienePagos = 0
+      AND a.idEstado NOT IN (4, 5);
 END
 GO
