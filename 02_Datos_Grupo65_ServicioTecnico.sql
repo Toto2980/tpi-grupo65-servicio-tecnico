@@ -99,13 +99,13 @@ INSERT INTO dbo.OrdenesReparacion
     (idEquipo, idTecnico, fechaIngreso, fechaEntrega, problema, diagnostico, idEstado, manoObra)
 VALUES
     -- 1: entregada y pagada completa
-    (1, 1, '2026-08-03', '2026-08-07', 'Pantalla rota', 'Display dañado por golpe', 4, 25000),
+    (1, 1, '2026-08-03', '2026-08-07', 'Pantalla rota', N'Display dañado por golpe', 4, 25000),
 
     -- 2: entregada, pagada en dos veces
     (2, 2, '2026-08-18', '2026-08-25', 'No carga la bateria', 'Bateria agotada', 4, 15000),
 
     -- 3: entregada y pagada completa
-    (3, 2, '2026-09-02', '2026-09-10', 'Funciona muy lenta', 'Disco rigido con sectores dañados', 4, 20000),
+    (3, 2, '2026-09-02', '2026-09-10', 'Funciona muy lenta', N'Disco rigido con sectores dañados', 4, 20000),
 
     -- 4: lista para retirar, con pago parcial
     (4, 3, '2026-09-15', NULL, 'El personaje se mueve solo', 'Joystick analogico gastado (drift)', 3, 18000),

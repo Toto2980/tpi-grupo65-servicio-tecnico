@@ -1,4 +1,4 @@
-/*
+﻿/*
     UTN FRGP - Bases de Datos II
     TPI - Grupo 65 - Servicio Tecnico
     Archivo: procedimientos/SP_RegistrarOrden.sql
@@ -19,7 +19,7 @@ CREATE PROCEDURE dbo.SP_RegistrarOrden
     (
         @idEquipo INT,
         @idTecnico INT,
-        @problema VARCHAR(300)
+        @problema NVARCHAR(300)
     )
 AS
 BEGIN

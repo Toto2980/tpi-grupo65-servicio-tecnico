@@ -49,13 +49,26 @@ CREATE TABLE dbo.Clientes
     (
         idCliente INT IDENTITY(1,1) NOT NULL,
         dni VARCHAR(8) NOT NULL,
-        apellidos VARCHAR(100) NOT NULL,
-        nombres VARCHAR(100) NOT NULL,
+        apellidos NVARCHAR(100) NOT NULL,
+        nombres NVARCHAR(100) NOT NULL,
         telefono VARCHAR(20) NULL,
         email VARCHAR(150) NULL,
 
         CONSTRAINT PK_Clientes PRIMARY KEY (idCliente),
-        CONSTRAINT UQ_Clientes_Dni UNIQUE (dni)
+        CONSTRAINT UQ_Clientes_Dni UNIQUE (dni),
+        CONSTRAINT CK_Clientes_Dni CHECK (
+            LEN(dni) IN (7, 8)
+            AND DATALENGTH(dni) = LEN(dni)
+            AND dni COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%'
+        ),
+        CONSTRAINT CK_Clientes_Email CHECK (
+            email IS NULL OR (
+                email LIKE '_%@_%._%'
+                AND email NOT LIKE '%@%@%'
+                AND CHARINDEX(' ', email) = 0
+                AND CHARINDEX(CHAR(9), email) = 0
+            )
+        )
     );
 GO
 
@@ -65,16 +78,21 @@ CREATE TABLE dbo.Tecnicos
     (
         idTecnico INT IDENTITY(1,1) NOT NULL,
         dni VARCHAR(8) NOT NULL,
-        apellidos VARCHAR(100) NOT NULL,
-        nombres VARCHAR(100) NOT NULL,
-        especialidad VARCHAR(50) NULL,
+        apellidos NVARCHAR(100) NOT NULL,
+        nombres NVARCHAR(100) NOT NULL,
+        especialidad NVARCHAR(50) NULL,
         fechaIngreso DATE NOT NULL
             CONSTRAINT DF_Tecnicos_FechaIngreso DEFAULT (CONVERT(DATE, GETDATE())),
         activo BIT NOT NULL
             CONSTRAINT DF_Tecnicos_Activo DEFAULT (1),
 
         CONSTRAINT PK_Tecnicos PRIMARY KEY (idTecnico),
-        CONSTRAINT UQ_Tecnicos_Dni UNIQUE (dni)
+        CONSTRAINT UQ_Tecnicos_Dni UNIQUE (dni),
+        CONSTRAINT CK_Tecnicos_Dni CHECK (
+            LEN(dni) IN (7, 8)
+            AND DATALENGTH(dni) = LEN(dni)
+            AND dni COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%'
+        )
     );
 GO
 
@@ -85,8 +103,8 @@ CREATE TABLE dbo.Equipos
         idEquipo INT IDENTITY(1,1) NOT NULL,
         idCliente INT NOT NULL,
         idTipoEquipo INT NOT NULL,
-        marca VARCHAR(50) NOT NULL,
-        modelo VARCHAR(50) NOT NULL,
+        marca NVARCHAR(50) NOT NULL,
+        modelo NVARCHAR(50) NOT NULL,
         nroSerie VARCHAR(50) NULL,
 
         CONSTRAINT PK_Equipos PRIMARY KEY (idEquipo),
@@ -102,7 +120,7 @@ GO
 CREATE TABLE dbo.Repuestos
     (
         idRepuesto INT IDENTITY(1,1) NOT NULL,
-        descripcion VARCHAR(100) NOT NULL,
+        descripcion NVARCHAR(100) NOT NULL,
         precio DECIMAL(10,2) NOT NULL,
         stock INT NOT NULL
             CONSTRAINT DF_Repuestos_Stock DEFAULT (0),
@@ -124,8 +142,8 @@ CREATE TABLE dbo.OrdenesReparacion
         fechaIngreso DATE NOT NULL
             CONSTRAINT DF_Ordenes_FechaIngreso DEFAULT (CONVERT(DATE, GETDATE())),
         fechaEntrega DATE NULL,
-        problema VARCHAR(300) NOT NULL,
-        diagnostico VARCHAR(300) NULL,
+        problema NVARCHAR(300) NOT NULL,
+        diagnostico NVARCHAR(300) NULL,
         idEstado INT NOT NULL
             CONSTRAINT DF_Ordenes_Estado DEFAULT (1),
         manoObra DECIMAL(10,2) NOT NULL
